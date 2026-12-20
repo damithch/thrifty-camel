@@ -31,5 +31,8 @@ dotenvy = "0.15"
 # Accounts: password hashing and sign-in tokens
 argon2 = "0.5"
 jsonwebtoken = "9"
+# Daily fuel price update: fetching Ceylon Petroleum's page and reading prices from it
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+regex = "1"
 # Lets a browser front end on another address call this API
 tower-http = { version = "0.6", features = ["cors"] }

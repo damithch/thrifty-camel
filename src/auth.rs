@@ -62,6 +62,19 @@ impl FromRequestParts<AppState> for AuthUser {
     }
 }
 
+/// Replies 403 unless the user is a super admin. Checks the database too,
+/// in case the role changed since the token was made.
+pub async fn require_super_admin(pool: &sqlx::PgPool, user: &AuthUser) -> AppResult<()> {
+    let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = $1")
+        .bind(user.id)
+        .fetch_optional(pool)
+        .await?;
+    if !user.is_super_admin() || role.as_deref() != Some("super_admin") {
+        return Err(AppError::Forbidden("super admins only"));
+    }
+    Ok(())
+}
+
 pub fn make_token(keys: &Keys, user_id: Uuid, role: &str) -> AppResult<String> {
     let claims = Claims {
         sub: user_id,

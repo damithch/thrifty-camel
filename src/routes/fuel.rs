@@ -1,4 +1,5 @@
-//! Fuel fill-ups for a vehicle. Works out litres, price or value from the other two.
+//! Fuel fill-ups for a vehicle. Usually the rupee value is sent and litres are worked
+//! out from the fuel price on that date. Also gives km since last fill-up and km/L.
 
 use axum::{
     extract::{Path, Query, State},
@@ -10,14 +11,31 @@ use rust_decimal::Decimal;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use super::fuel_prices::price_on;
 use super::vehicles::{ensure_vehicle, owned_by};
 use crate::auth::AuthUser;
 use crate::error::{AppError, AppResult};
-use crate::models::{DateFilter, FuelInput, FuelLog};
+use crate::models::{normalize_fuel_type, DateFilter, FuelInput, FuelLog};
 use crate::state::AppState;
 
-const COLUMNS: &str =
-    "id, vehicle_id, date, station, odometer_km, fuel_type, litres, price_per_l, value_rs, created_at";
+const COLUMNS: &str = "id, vehicle_id, date, station, odometer_km, fuel_type, litres, \
+                       price_per_l, value_rs, price_source, created_at";
+
+/// Every fill-up of a vehicle with km since the previous one (by odometer)
+/// and km per litre. $1 = vehicle. The outer query picks which rows to return.
+fn with_stats(outer_where: &str) -> String {
+    format!(
+        "SELECT {COLUMNS}, km_since_last,
+                ROUND(km_since_last::numeric / NULLIF(litres, 0), 2) AS km_per_l
+         FROM (
+             SELECT {COLUMNS},
+                    odometer_km - LAG(odometer_km) OVER (ORDER BY odometer_km, date, created_at)
+                        AS km_since_last
+             FROM fuel_logs WHERE vehicle_id = $1
+         ) AS f
+         WHERE {outer_where}"
+    )
+}
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -44,7 +62,7 @@ fn work_out_amounts(
             Ok(((v / p).round_dp(3), p, v))
         }
         _ => Err(AppError::BadRequest(
-            "send at least two of litres, price_per_l and value_rs, each above zero".into(),
+            "send value_rs (and optionally price_per_l or litres), each above zero".into(),
         )),
     }
 }
@@ -54,11 +72,16 @@ struct CheckedFuel {
     litres: Decimal,
     price: Decimal,
     value: Decimal,
+    price_source: &'static str,
     station: Option<String>,
-    fuel_type: Option<String>,
+    fuel_type: &'static str,
 }
 
-fn check(input: &FuelInput) -> AppResult<CheckedFuel> {
+/// Checks a fill-up. fallback_fuel is the vehicle's default (new fill-up)
+/// or the entry's current fuel (edit), used when fuel_type isn't sent.
+/// With only value_rs sent, the price for that fuel on that date comes from
+/// fuel prices by date, and litres are worked out from it.
+async fn check(pool: &PgPool, input: &FuelInput, fallback_fuel: &str) -> AppResult<CheckedFuel> {
     if input.odometer_km < 0 {
         return Err(AppError::BadRequest(
             "odometer_km cannot be negative".into(),
@@ -67,26 +90,58 @@ fn check(input: &FuelInput) -> AppResult<CheckedFuel> {
     if input.value_rs.is_some_and(|v| v < Decimal::ZERO) {
         return Err(AppError::BadRequest("value_rs cannot be negative".into()));
     }
-    let (litres, price, value) = work_out_amounts(input.litres, input.price_per_l, input.value_rs)?;
+    let fuel_type = match input
+        .fuel_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(sent) => normalize_fuel_type(sent)?,
+        None => normalize_fuel_type(fallback_fuel)?,
+    };
+
+    let (price, price_source) = match (input.price_per_l, input.litres) {
+        (None, None) => {
+            let (price, _) = price_on(pool, fuel_type, input.date)
+                .await?
+                .ok_or_else(|| {
+                    AppError::BadRequest(format!(
+                        "there is no {fuel_type} price for {} in fuel prices by date; \
+                     send price_per_l or ask an admin to add the price",
+                        input.date
+                    ))
+                })?;
+            (Some(price), "table")
+        }
+        (price, _) => (price, "manual"),
+    };
+    let (litres, price, value) = work_out_amounts(input.litres, price, input.value_rs)?;
+
     let station = input
         .station
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from);
-    let fuel_type = input
-        .fuel_type
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_lowercase);
     Ok(CheckedFuel {
         litres,
         price,
         value,
+        price_source,
         station,
         fuel_type,
     })
+}
+
+/// One fill-up with its km since last and km/L.
+async fn fetch_with_stats(pool: &PgPool, vehicle_id: Uuid, id: Uuid) -> AppResult<FuelLog> {
+    let sql = with_stats("id = $2");
+    sqlx::query_as::<_, FuelLog>(&sql)
+        .bind(vehicle_id)
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or(AppError::NotFound("fuel entry"))
 }
 
 async fn list(
@@ -96,12 +151,11 @@ async fn list(
     Query(filter): Query<DateFilter>,
 ) -> AppResult<Json<Vec<FuelLog>>> {
     ensure_vehicle(&pool, vehicle_id, &user).await?;
+    // The date filter is applied after km since last is worked out,
+    // so the first fill-up in the range still gets its km.
     let sql = format!(
-        "SELECT {COLUMNS} FROM fuel_logs
-         WHERE vehicle_id = $1
-           AND ($2::date IS NULL OR date >= $2)
-           AND ($3::date IS NULL OR date <= $3)
-         ORDER BY date DESC, odometer_km DESC"
+        "{} ORDER BY date DESC, odometer_km DESC",
+        with_stats("($2::date IS NULL OR date >= $2) AND ($3::date IS NULL OR date <= $3)")
     );
     let rows = sqlx::query_as::<_, FuelLog>(&sql)
         .bind(vehicle_id)
@@ -119,33 +173,30 @@ async fn create(
     Json(input): Json<FuelInput>,
 ) -> AppResult<(StatusCode, Json<FuelLog>)> {
     ensure_vehicle(&pool, vehicle_id, &user).await?;
-    let CheckedFuel {
-        litres,
-        price,
-        value,
-        station,
-        fuel_type,
-    } = check(&input)?;
-    // Fuel type falls back to the vehicle's default when not sent.
-    let sql = format!(
-        "INSERT INTO fuel_logs
-            (vehicle_id, date, station, odometer_km, fuel_type, litres, price_per_l, value_rs)
-         VALUES ($1, $2, $3, $4,
-                 COALESCE($5, (SELECT default_fuel_type FROM vehicles WHERE id = $1)),
-                 $6, $7, $8)
-         RETURNING {COLUMNS}"
-    );
-    let row = sqlx::query_as::<_, FuelLog>(&sql)
-        .bind(vehicle_id)
-        .bind(input.date)
-        .bind(station)
-        .bind(input.odometer_km)
-        .bind(fuel_type)
-        .bind(litres)
-        .bind(price)
-        .bind(value)
-        .fetch_one(&pool)
-        .await?;
+    let default_fuel: String =
+        sqlx::query_scalar("SELECT default_fuel_type FROM vehicles WHERE id = $1")
+            .bind(vehicle_id)
+            .fetch_one(&pool)
+            .await?;
+    let c = check(&pool, &input, &default_fuel).await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO fuel_logs (vehicle_id, date, station, odometer_km, fuel_type,
+                                litres, price_per_l, value_rs, price_source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id",
+    )
+    .bind(vehicle_id)
+    .bind(input.date)
+    .bind(&c.station)
+    .bind(input.odometer_km)
+    .bind(c.fuel_type)
+    .bind(c.litres)
+    .bind(c.price)
+    .bind(c.value)
+    .bind(c.price_source)
+    .fetch_one(&pool)
+    .await?;
+    let row = fetch_with_stats(&pool, vehicle_id, id).await?;
     Ok((StatusCode::CREATED, Json(row)))
 }
 
@@ -155,36 +206,36 @@ async fn update(
     Path(id): Path<Uuid>,
     Json(input): Json<FuelInput>,
 ) -> AppResult<Json<FuelLog>> {
-    let CheckedFuel {
-        litres,
-        price,
-        value,
-        station,
-        fuel_type,
-    } = check(&input)?;
+    // Find the entry (only if it's the user's) to know its vehicle and current fuel.
     let sql = format!(
-        "UPDATE fuel_logs
-         SET date = $2, station = $3, odometer_km = $4,
-             fuel_type = COALESCE($5, fuel_type),
-             litres = $6, price_per_l = $7, value_rs = $8
-         WHERE id = $1 AND {owned}
-         RETURNING {COLUMNS}",
-        owned = owned_by(9)
+        "SELECT vehicle_id, fuel_type FROM fuel_logs WHERE id = $1 AND {}",
+        owned_by(2)
     );
-    sqlx::query_as::<_, FuelLog>(&sql)
+    let (vehicle_id, current_fuel): (Uuid, String) = sqlx::query_as(&sql)
         .bind(id)
-        .bind(input.date)
-        .bind(station)
-        .bind(input.odometer_km)
-        .bind(fuel_type)
-        .bind(litres)
-        .bind(price)
-        .bind(value)
         .bind(user.id)
         .fetch_optional(&pool)
         .await?
-        .map(Json)
-        .ok_or(AppError::NotFound("fuel entry"))
+        .ok_or(AppError::NotFound("fuel entry"))?;
+    let c = check(&pool, &input, &current_fuel).await?;
+    sqlx::query(
+        "UPDATE fuel_logs
+         SET date = $2, station = $3, odometer_km = $4, fuel_type = $5,
+             litres = $6, price_per_l = $7, value_rs = $8, price_source = $9
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(input.date)
+    .bind(&c.station)
+    .bind(input.odometer_km)
+    .bind(c.fuel_type)
+    .bind(c.litres)
+    .bind(c.price)
+    .bind(c.value)
+    .bind(c.price_source)
+    .execute(&pool)
+    .await?;
+    fetch_with_stats(&pool, vehicle_id, id).await.map(Json)
 }
 
 async fn remove(

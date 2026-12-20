@@ -83,6 +83,33 @@ pub struct AdminStats {
     pub services: i64,
 }
 
+// ---------- Fuel types ----------
+
+/// The four fuels, as stored, with the names people see.
+pub const FUEL_TYPES: [(&str, &str); 4] = [
+    ("petrol_92", "Petrol 92"),
+    ("petrol_95", "Petrol 95"),
+    ("auto_diesel", "Auto Diesel"),
+    ("super_diesel", "Super Diesel"),
+];
+
+/// Accepts "petrol_92", "Petrol 92", "92", "petrol" and similar, and returns the stored name.
+pub fn normalize_fuel_type(text: &str) -> AppResult<&'static str> {
+    let key = text.trim().to_lowercase().replace([' ', '-'], "_");
+    let found = match key.as_str() {
+        "petrol_92" | "92" | "petrol" | "octane_92" => "petrol_92",
+        "petrol_95" | "95" | "octane_95" => "petrol_95",
+        "auto_diesel" | "diesel" | "lanka_auto_diesel" => "auto_diesel",
+        "super_diesel" | "lanka_super_diesel" => "super_diesel",
+        _ => {
+            return Err(AppError::BadRequest(
+                "fuel_type must be petrol_92, petrol_95, auto_diesel or super_diesel".into(),
+            ))
+        }
+    };
+    Ok(found)
+}
+
 // ---------- Vehicles ----------
 
 #[derive(Debug, Serialize, FromRow)]
@@ -107,7 +134,9 @@ impl VehicleInput {
         Ok(Self {
             name: required(self.name, "name")?,
             plate: clean(self.plate),
-            default_fuel_type: clean(self.default_fuel_type).map(|f| f.to_lowercase()),
+            default_fuel_type: clean(self.default_fuel_type)
+                .map(|f| normalize_fuel_type(&f).map(String::from))
+                .transpose()?,
         })
     }
 }
@@ -125,11 +154,18 @@ pub struct FuelLog {
     pub litres: Decimal,
     pub price_per_l: Decimal,
     pub value_rs: Decimal,
+    /// "table" if the price came from fuel prices by date, "manual" if it was sent.
+    pub price_source: String,
+    /// Km since the previous fill-up of this vehicle (by odometer).
+    pub km_since_last: Option<i32>,
+    /// km_since_last divided by this fill-up's litres (assumes a full tank each time).
+    pub km_per_l: Option<Decimal>,
     pub created_at: DateTime<Utc>,
 }
 
-/// Send any two of litres, price_per_l and value_rs; the third is worked out.
-/// fuel_type falls back to the vehicle's default fuel type.
+/// Usual case: send value_rs (rupees paid) and the fuel price for that date is looked up
+/// to work out litres. Send price_per_l too to override it (e.g. a Lanka IOC fill),
+/// or send litres instead. fuel_type falls back to the vehicle's default fuel type.
 #[derive(Debug, Deserialize)]
 pub struct FuelInput {
     pub date: NaiveDate,
@@ -139,6 +175,68 @@ pub struct FuelInput {
     pub litres: Option<Decimal>,
     pub price_per_l: Option<Decimal>,
     pub value_rs: Option<Decimal>,
+}
+
+// ---------- Fuel prices by date ----------
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct FuelPriceRevision {
+    pub id: Uuid,
+    pub effective_from: NaiveDate,
+    pub petrol_92: Option<Decimal>,
+    pub petrol_95: Option<Decimal>,
+    pub auto_diesel: Option<Decimal>,
+    pub super_diesel: Option<Decimal>,
+    /// "manual" (typed in by a super admin) or "cpc" (the daily update)
+    pub source: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FuelPriceInput {
+    pub effective_from: NaiveDate,
+    pub petrol_92: Option<Decimal>,
+    pub petrol_95: Option<Decimal>,
+    pub auto_diesel: Option<Decimal>,
+    pub super_diesel: Option<Decimal>,
+}
+
+impl FuelPriceInput {
+    pub fn check(&self) -> AppResult<()> {
+        let prices = [
+            self.petrol_92,
+            self.petrol_95,
+            self.auto_diesel,
+            self.super_diesel,
+        ];
+        if prices.iter().all(Option::is_none) {
+            return Err(AppError::BadRequest("send at least one price".into()));
+        }
+        if prices.iter().flatten().any(|p| *p <= Decimal::ZERO) {
+            return Err(AppError::BadRequest("prices must be above zero".into()));
+        }
+        Ok(())
+    }
+}
+
+/// The price of one fuel on a given day, and the date that price started.
+#[derive(Debug, Serialize)]
+pub struct CurrentPrice {
+    pub fuel_type: &'static str,
+    pub label: &'static str,
+    pub price_rs: Option<Decimal>,
+    pub since: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CurrentPrices {
+    pub date: NaiveDate,
+    pub prices: Vec<CurrentPrice>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OnDate {
+    pub date: Option<NaiveDate>,
 }
 
 // ---------- Trips ----------

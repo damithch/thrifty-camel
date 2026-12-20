@@ -2,7 +2,9 @@
 
 The backend for the vehicle expense tracker, written in Rust with Axum and Postgres (Neon).
 It is multi-user: people sign up and log in, and each user only ever sees their own vehicles
-and logs. It logs fuel fill-ups, trips and services by km, keeps km-based service reminders,
+and logs. It keeps fuel prices by date (shared by everyone, kept up to date by a super admin or
+a daily update from Ceylon Petroleum's site), logs fuel fill-ups in rupees and works out
+the litres, logs trips and services by km, keeps km-based service reminders,
 and gives totals for any date range. A super admin role is in place for an admin area.
 Google sign-in and notebook photo scanning come later.
 
@@ -60,7 +62,11 @@ All bodies are JSON. Dates are `YYYY-MM-DD`. Money and litres come back as strin
 | GET | `/api/admin/stats` | Counts of users, vehicles and logs (super admin only) |
 | GET, POST | `/api/vehicles` | List vehicles, add a vehicle |
 | GET, PUT, DELETE | `/api/vehicles/{id}` | One vehicle (delete also removes its logs) |
-| GET, POST | `/api/vehicles/{id}/fuel` | List fill-ups (`?from=&to=` optional), add one |
+| GET | `/api/fuel-prices` | All price revisions, newest first |
+| GET | `/api/fuel-prices/current` | The four prices today (or `?date=YYYY-MM-DD`) and since when |
+| POST | `/api/fuel-prices` | Add a revision (super admin only) |
+| PUT, DELETE | `/api/fuel-prices/{id}` | Change or delete a revision (super admin only) |
+| GET, POST | `/api/vehicles/{id}/fuel` | List fill-ups with km since last and km/L (`?from=&to=` optional), add one |
 | PUT, DELETE | `/api/fuel/{id}` | Change or delete a fill-up |
 | GET, POST | `/api/vehicles/{id}/trips` | List trips (`?from=&to=` optional), add one |
 | PUT, DELETE | `/api/trips/{id}` | Change or delete a trip |
@@ -76,16 +82,30 @@ Everything except `/health`, sign-up and log-in needs the `Authorization` header
 
 ### Example bodies
 
+Fuel types are `petrol_92`, `petrol_95`, `auto_diesel` and `super_diesel`
+("Petrol 92", "diesel" and similar are accepted too).
+
 Vehicle:
 ```json
-{ "name": "Axio", "plate": "CAB-1234", "default_fuel_type": "petrol" }
+{ "name": "Axio", "plate": "CAB-1234", "default_fuel_type": "petrol_92" }
 ```
 
-Fuel fill-up. Send any two of `litres`, `price_per_l`, `value_rs`; the third is worked out.
+Fuel price revision (super admin). A fuel left out keeps its earlier price:
+```json
+{ "effective_from": "2026-12-01", "petrol_92": 299, "petrol_95": 361, "auto_diesel": 283, "super_diesel": 313 }
+```
+
+Fuel fill-up. Usually just the rupees paid: the price for that fuel on that date is looked up
+in fuel prices by date and the litres are worked out (`price_source` is then `"table"`).
 `fuel_type` falls back to the vehicle's default.
 ```json
-{ "date": "2026-12-02", "odometer_km": 41000, "price_per_l": 371, "value_rs": 5000, "station": "Malabe" }
+{ "date": "2026-12-02", "odometer_km": 41000, "value_rs": 5000, "station": "Malabe" }
 ```
+For a fill at a different price (Lanka IOC, Sinopec), add `"price_per_l": 290`
+(`price_source` is then `"manual"`). You can also send `litres` instead of a price.
+Each fill-up comes back with `km_since_last` (from the previous fill-up's odometer) and
+`km_per_l` (that km divided by this fill-up's litres, which assumes a full tank each time).
+Editing an old price revision doesn't change fill-ups already saved.
 
 Trip (km is worked out as end minus start):
 ```json
@@ -110,23 +130,44 @@ Report fields: `fuel_litres`, `fuel_cost_rs`, `fill_ups`, `trip_km`, `trip_count
 `service_cost_rs`, `service_count`, `total_cost_rs`, `km_per_litre`, `cost_per_km_rs`.
 Both dates are included.
 
+## Daily fuel price update
+
+Set `CPC_PRICE_SYNC=true` in `.env` and the server checks Ceylon Petroleum Corporation's
+website once a day (and once at start-up). If any of the four retail prices differ from
+today's prices, it adds a new revision from today, marked `"source": "cpc"`. If the page
+can't be loaded or the four prices can't be found, it logs that and changes nothing.
+If a super admin already added a revision for today, that one is kept.
+
+- `CPC_PRICE_URL`: the page to read (default `https://ceypetco.gov.lk/marketing-sales/`).
+- `CPC_PRICE_SYNC_HOURS`: how often to check (default 24).
+
+Check this job before relying on it, and after any redesign of Ceylon Petroleum's site.
+It reads the page's text and looks for each fuel name followed by a price, so a change
+in how the site shows prices can stop it working. When that happens it only logs
+"could not find all four prices" and nothing is changed. Watch the server log for
+`fuel price update:` lines. If the site loads its prices with JavaScript, the page text
+won't hold them; point `CPC_PRICE_URL` at a page that does, or keep entering prices by hand.
+
 ## Files
 
 ```
 Cargo.toml              packages the project uses
 .env.example            the settings to copy into .env (never commit .env)
 migrations/0001_init.sql   the tables
+migrations/0002_fuel_prices.sql   fuel prices by date, fuel types, price source
 src/main.rs             starts the server
 src/state.rs            what every route can reach (database, token keys)
 src/auth.rs             password hashing, tokens, the "must be logged in" check
 src/db.rs               database connection and migrations
+src/price_sync.rs       the daily fuel price update
 src/models.rs           data shapes and input checks
 src/error.rs            turns errors into JSON replies
 src/routes/mod.rs       joins all routes together
 src/routes/auth.rs      sign up, log in, me
 src/routes/admin.rs     super admin stats
 src/routes/vehicles.rs  vehicles
-src/routes/fuel.rs      fuel fill-ups
+src/routes/fuel.rs      fuel fill-ups (litres from rupees, km since last, km/L)
+src/routes/fuel_prices.rs  fuel prices by date
 src/routes/trips.rs     trips
 src/routes/services.rs  services and km reminders
 src/routes/reports.rs   date-range totals

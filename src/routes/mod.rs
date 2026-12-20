@@ -3,6 +3,7 @@
 mod admin;
 mod auth;
 mod fuel;
+pub mod fuel_prices;
 mod reports;
 mod services;
 mod trips;
@@ -22,6 +23,7 @@ pub fn router(state: AppState) -> Router {
         .merge(admin::routes())
         .merge(vehicles::routes())
         .merge(fuel::routes())
+        .merge(fuel_prices::routes())
         .merge(trips::routes())
         .merge(services::routes())
         .merge(reports::routes())

@@ -4,6 +4,7 @@ mod auth;
 mod db;
 mod error;
 mod models;
+mod price_sync;
 mod routes;
 mod state;
 
@@ -30,6 +31,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Permissive CORS so a front end on another address can call the API.
     // Tighten this to your front end's address before going live.
+    // Daily fuel price update from Ceylon Petroleum's site (off unless CPC_PRICE_SYNC=true).
+    price_sync::start_if_enabled(pool.clone());
+
     let state = AppState {
         pool,
         keys: Arc::new(Keys::from_secret(&jwt_secret)),

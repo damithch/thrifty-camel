@@ -4,8 +4,8 @@
 use axum::{extract::State, routing::get, Json, Router};
 use sqlx::PgPool;
 
-use crate::auth::AuthUser;
-use crate::error::{AppError, AppResult};
+use crate::auth::{require_super_admin, AuthUser};
+use crate::error::AppResult;
 use crate::models::AdminStats;
 use crate::state::AppState;
 
@@ -14,14 +14,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn stats(State(pool): State<PgPool>, user: AuthUser) -> AppResult<Json<AdminStats>> {
-    // Check the role in the database too, in case it changed since the token was made.
-    let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = $1")
-        .bind(user.id)
-        .fetch_optional(&pool)
-        .await?;
-    if !user.is_super_admin() || role.as_deref() != Some("super_admin") {
-        return Err(AppError::Forbidden("super admins only"));
-    }
+    require_super_admin(&pool, &user).await?;
     let stats = sqlx::query_as::<_, AdminStats>(
         "SELECT (SELECT COUNT(*) FROM users)     AS users,
                 (SELECT COUNT(*) FROM vehicles)  AS vehicles,

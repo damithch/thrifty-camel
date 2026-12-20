@@ -60,7 +60,7 @@ async fn create(
     let input = input.cleaned()?;
     let sql = format!(
         "INSERT INTO vehicles (user_id, name, plate, default_fuel_type)
-         VALUES ($1, $2, $3, COALESCE($4, 'petrol'))
+         VALUES ($1, $2, $3, COALESCE($4, 'petrol_92'))
          RETURNING {COLUMNS}"
     );
     let vehicle = sqlx::query_as::<_, Vehicle>(&sql)
