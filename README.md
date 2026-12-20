@@ -2,58 +2,58 @@
 
 **Know what every vehicle really costs.** thrifty-camel is a vehicle expense tracker for Sri Lanka:
 log fuel in rupees, daily trips and services by kilometre, and see cost per km, km per litre and
-what's due next, for one car or a whole fleet. 🚗⛽🔧
+what's due next, for one car or a whole fleet.
 
-- 🦀 **Backend:** Rust, Axum and Postgres (Neon), in the repo root
-- ⚛️ **Web app:** Next.js and Tailwind CSS, in [`web/`](web/README.md)
-- 📝 The first plan for the project is kept in [`PLAN.md`](PLAN.md)
+- **Backend:** Rust, Axum and Postgres (Neon), in the repo root
+- **Web app:** Next.js and Tailwind CSS, in [`web/`](web/README.md)
+- The first plan for the project is kept in [`PLAN.md`](PLAN.md)
 
 ---
 
-## ✨ Features
+## Features
 
-- 👤 **Accounts:** sign up and log in; every user sees only their own vehicles and logs
-- 🚙 **Vehicles:** as many as you like, each with its own usual fuel
-- ⛽ **Fuel in rupees:** enter what you paid; litres are worked out from the pump price on that day (or type the price for a Lanka IOC or Sinopec fill)
-- 📈 **Km since last fill and km/L** for every fill-up
-- 🛣️ **Daily trips** with start and day-end odometer readings
-- 🔧 **Services** with cost, place and the items they count for
-- ⏰ **Km reminders** for oil, alignment, air and fuel filters, tune-up, brakes and tyres: OK, due soon or overdue
-- 📊 **Dashboard and reports:** fuel bought, fuel value, distance, cost per km, km/L and service spend for any date range
-- 💰 **Fuel prices by date,** kept up to date by the super admin, with an optional daily check of Ceylon Petroleum's prices
-- 🛡️ **Super admin** view with counts across all accounts
-- 📱 **Works on phones:** bottom tab bar with a big ➕ button
+- **Accounts:** sign up and log in; every user sees only their own vehicles and logs
+- **Vehicles:** as many as you like, each with its own usual fuel
+- **Fuel in rupees:** enter what you paid; litres are worked out from the pump price on that day (or type the price for a Lanka IOC or Sinopec fill)
+- **Km since last fill and km/L** for every fill-up
+- **Daily trips** with start and day-end odometer readings
+- **Services** with cost, place and the items they count for
+- **Km reminders** for oil, alignment, air and fuel filters, tune-up, brakes and tyres: OK, due soon or overdue
+- **Dashboard and reports:** fuel bought, fuel value, distance, cost per km, km/L and service spend for any date range
+- **Fuel prices by date,** kept up to date by the super admin, with an optional daily check of Ceylon Petroleum's prices
+- **Super admin** view with counts across all accounts
+- **Works on phones:** bottom tab bar with a big + button
 
-## 🧱 Tech stack
+## Tech stack
 
 | Part | What it uses |
 |---|---|
-| 🦀 API | Rust, [Axum](https://github.com/tokio-rs/axum) 0.8, Tokio |
-| 🐘 Database | Postgres ([Neon](https://neon.tech)), [SQLx](https://github.com/launchbadge/sqlx) with migrations |
-| 🔐 Log-in | Argon2 password hashes, JWT tokens (7 days), roles `user` and `super_admin` |
-| ⚛️ Web | [Next.js](https://nextjs.org) 16 (App Router, TypeScript), [Tailwind CSS](https://tailwindcss.com) 4 |
-| 🍪 Web sessions | Token kept in an httpOnly cookie; the Next.js server forwards calls to the API |
+| API | Rust, [Axum](https://github.com/tokio-rs/axum) 0.8, Tokio |
+| Database | Postgres ([Neon](https://neon.tech)), [SQLx](https://github.com/launchbadge/sqlx) with migrations |
+| Log-in | Argon2 password hashes, JWT tokens (7 days), roles `user` and `super_admin` |
+| Web | [Next.js](https://nextjs.org) 16 (App Router, TypeScript), [Tailwind CSS](https://tailwindcss.com) 4 |
+| Web sessions | Token kept in an httpOnly cookie; the Next.js server forwards calls to the API |
 
-## 🗂️ Project structure
+## Project structure
 
 ```
 thrifty-camel/
-├── Cargo.toml             🦀 Rust packages
-├── migrations/            🐘 SQL for the tables (runs on start-up)
+├── Cargo.toml             Rust packages
+├── migrations/            SQL for the tables (runs on start-up)
 ├── src/
 │   ├── main.rs            starts the API server
 │   ├── auth.rs            passwords, tokens, the "must be logged in" check
 │   ├── price_sync.rs      optional daily fuel price check
 │   ├── models.rs          data shapes and input checks
 │   └── routes/            vehicles, fuel, fuel prices, trips, services, reports, admin
-├── web/                   ⚛️ the Next.js app (see web/README.md)
+├── web/                   the Next.js app (see web/README.md)
 │   ├── src/app/           pages: dashboard, logs, reminders, reports, prices, vehicles, admin
 │   ├── src/components/    sidebar, top bar, dialogs
 │   └── src/proxy.ts       sends logged-out visitors to the log-in page
-└── PLAN.md                📝 the original plan
+└── PLAN.md                the original plan
 ```
 
-## 🚀 Getting started
+## Getting started
 
 You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 20 or newer, and a Postgres database
 (a free [Neon](https://neon.tech) project works, or Postgres on your own computer).
@@ -77,9 +77,9 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3001 🎉, create an account and add your first vehicle.
+Open http://localhost:3001, create an account and add your first vehicle.
 
-## ⚙️ Settings
+## Settings
 
 **API (`.env` in the repo root).** Never commit this file.
 
@@ -97,7 +97,7 @@ Open http://localhost:3001 🎉, create an account and add your first vehicle.
 |---|---|
 | `API_BASE_URL` | Where the API runs, default `http://localhost:3000`. Only the Next.js server reads it |
 
-## 🛡️ Making a super admin
+## Making a super admin
 
 Sign up normally, then run this once in Neon's SQL editor (or `psql`), and log out and in again:
 
@@ -107,7 +107,7 @@ UPDATE users SET role = 'super_admin' WHERE email = 'you@example.com';
 
 The super admin can add and edit fuel prices and sees the admin overview.
 
-## 🔌 API
+## API
 
 All bodies are JSON, dates are `YYYY-MM-DD`, and money comes back as strings like `"5000.00"`.
 Everything except `/health`, sign-up and log-in needs `Authorization: Bearer <token>`.
@@ -135,7 +135,7 @@ Everything except `/health`, sign-up and log-in needs `Authorization: Bearer <to
 | GET | `/api/admin/stats` | Counts across all accounts (super admin) |
 
 <details>
-<summary>📦 Example bodies</summary>
+<summary>Example bodies</summary>
 
 Fuel fill-up (litres are worked out from the price on that date):
 ```json
@@ -164,23 +164,23 @@ Fuel price revision (super admin):
 ```
 </details>
 
-## ⛽ Daily fuel price check
+## Daily fuel price check
 
 With `CPC_PRICE_SYNC=true`, the API reads Ceylon Petroleum Corporation's prices once a day and adds
 a new price revision when one of the four retail prices changes. If the page can't be read it only
-logs `fuel price update:` and changes nothing. ⚠️ It hasn't been run against the live site yet, so
+logs `fuel price update:` and changes nothing. It hasn't been run against the live site yet, so
 watch the log the first time you turn it on.
 
-## 🗺️ Roadmap
+## Roadmap
 
-- [ ] 📸 Notebook photo scanning: read a handwritten logbook page and check each line before saving
-- [ ] 🔑 Google sign-in
-- [ ] 📱 Phone app for Android and iOS
-- [ ] ⛽ Check the daily CPC price sync against the live site
-- [ ] 👥 Accounts list in the super admin view (needs `GET /api/admin/users`)
-- [ ] 🚦 Log-in rate limit, and CORS limited to the web app's address before going live
+- [ ] Notebook photo scanning: read a handwritten logbook page and check each line before saving
+- [ ] Google sign-in
+- [ ] Phone app for Android and iOS
+- [ ] Check the daily CPC price sync against the live site
+- [ ] Accounts list in the super admin view (needs `GET /api/admin/users`)
+- [ ] Log-in rate limit, and CORS limited to the web app's address before going live
 
-## 🔒 Before going live
+## Before going live
 
 - Serve both the API and the web app over HTTPS only.
 - Limit CORS in `src/main.rs` to the web app's address.
@@ -188,4 +188,4 @@ watch the log the first time you turn it on.
 
 ---
 
-Made with 🦀 and ☕ in Sri Lanka 🇱🇰
+Made in Sri Lanka
