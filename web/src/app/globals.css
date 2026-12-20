@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #b45309;
+  --color-brand-dark: #92400e;
+  --color-brand-soft: #fef3c7;
+  --color-brand-ink: #78350f;
+  --color-ink: #101828;
+  --color-ink-2: #344054;
+  --color-muted: #475467;
+  --color-faint: #667085;
+  --color-line: #e4e7ec;
+  --color-line-2: #d0d5dd;
+  --color-page: #f4f6f8;
+  --color-subtle: #f9fafb;
+  --color-chip: #f2f4f7;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+h1, h2, h3 { letter-spacing: -0.02em; }
+
+@layer components {
+  .card {
+    @apply rounded-[14px] border border-line bg-white p-5;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .input {
+    @apply min-h-[42px] w-full rounded-[10px] border border-line-2 bg-white px-3 py-2 text-ink;
+    font: inherit;
+  }
+  .input:focus-visible, .btn:focus-visible, .nav-item:focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+  .btn {
+    @apply inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line-2 bg-white px-4 font-semibold text-ink no-underline hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-brand bg-brand text-white hover:bg-brand-dark;
+  }
+  .btn-danger {
+    @apply border-red-200 text-red-700 hover:bg-red-50;
+  }
+  .btn-sm {
+    @apply min-h-[34px] px-3 text-[13px];
+  }
+  .lbl {
+    @apply text-[13px] font-semibold text-muted;
+  }
+  .field {
+    @apply grid gap-1 text-[13px] font-semibold text-muted;
+  }
+  .tbl {
+    @apply w-full border-separate border-spacing-0 text-[13px];
+  }
+  .tbl th {
+    @apply whitespace-nowrap border-b border-line bg-subtle px-3 py-2.5 text-left font-semibold text-muted;
+  }
+  .tbl td {
+    @apply border-b border-line px-3 py-2.5 align-middle;
+  }
+  .tbl .r { @apply text-right; }
+  .seg {
+    @apply flex flex-wrap gap-0.5 rounded-[10px] bg-chip p-[3px];
+  }
+  .seg-btn {
+    @apply min-h-[34px] cursor-pointer rounded-lg border-0 bg-transparent px-3 text-[13px] font-semibold text-ink;
+  }
+  .seg-btn[aria-selected="true"], .seg-btn[aria-pressed="true"] {
+    @apply bg-white shadow-[0_1px_3px_rgba(16,24,40,.15)];
+  }
+  .nav-item {
+    @apply flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-3 text-left font-semibold text-ink-2 no-underline hover:bg-subtle;
+  }
+  .nav-item[aria-current="page"] {
+    @apply bg-brand-soft text-brand-ink;
+  }
+}

@@ -8,6 +8,8 @@ the litres, logs trips and services by km, keeps km-based service reminders,
 and gives totals for any date range. A super admin role is in place for an admin area.
 Google sign-in and notebook photo scanning come later.
 
+The web app (Next.js) is in [`web/`](web/README.md). Start this backend first, then the web app.
+
 ## Run it
 
 1. Install Rust: https://rustup.rs
