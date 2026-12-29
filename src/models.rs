@@ -450,3 +450,130 @@ pub struct Report {
     pub km_per_litre: Option<Decimal>,
     pub cost_per_km_rs: Option<Decimal>,
 }
+
+// ---------- Running cost per km ----------
+
+/// One item of the running cost, e.g. tyres: Rs 100,000 every 35,000 km.
+#[derive(Debug, Serialize, FromRow)]
+pub struct CostItem {
+    pub id: Uuid,
+    pub vehicle_id: Uuid,
+    pub name: String,
+    pub cost_rs: Decimal,
+    pub interval_km: i32,
+    pub enabled: bool,
+    pub sort_order: i32,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CostItemInput {
+    pub name: String,
+    #[serde(default)]
+    pub cost_rs: Decimal,
+    pub interval_km: i32,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub sort_order: i32,
+}
+
+impl CostItemInput {
+    pub fn cleaned(self) -> AppResult<Self> {
+        if self.cost_rs < Decimal::ZERO {
+            return Err(AppError::BadRequest("cost_rs cannot be negative".into()));
+        }
+        if self.interval_km <= 0 {
+            return Err(AppError::BadRequest(
+                "interval_km must be above zero".into(),
+            ));
+        }
+        Ok(Self {
+            name: required(self.name, "name")?,
+            ..self
+        })
+    }
+}
+
+/// How fuel is counted for a vehicle (the defaults when nothing is saved yet).
+#[derive(Debug, Serialize, Deserialize, FromRow, Default)]
+pub struct RunningCostSettings {
+    #[serde(default)]
+    pub include_fuel: bool,
+    /// Typed-in price per litre; empty means fuel prices by date.
+    pub fuel_price_per_l: Option<Decimal>,
+    /// Typed-in km per litre; empty means worked out from the vehicle's fill-ups.
+    pub km_per_l: Option<Decimal>,
+}
+
+impl RunningCostSettings {
+    pub fn check(&self) -> AppResult<()> {
+        if self.fuel_price_per_l.is_some_and(|p| p <= Decimal::ZERO) {
+            return Err(AppError::BadRequest(
+                "fuel_price_per_l must be above zero".into(),
+            ));
+        }
+        if self.km_per_l.is_some_and(|k| k <= Decimal::ZERO) {
+            return Err(AppError::BadRequest("km_per_l must be above zero".into()));
+        }
+        Ok(())
+    }
+}
+
+/// A cost item with what it adds to each km.
+#[derive(Debug, Serialize)]
+pub struct CostItemRate {
+    pub id: Uuid,
+    pub name: String,
+    pub cost_rs: Decimal,
+    pub interval_km: i32,
+    pub enabled: bool,
+    pub per_km_rs: Decimal,
+}
+
+/// Fuel's part of the rate and where each number came from.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct FuelRate {
+    pub included: bool,
+    pub price_per_l: Option<Decimal>,
+    /// "manual" (typed in) or "table" (fuel prices by date)
+    pub price_source: Option<&'static str>,
+    pub price_since: Option<NaiveDate>,
+    pub km_per_l: Option<Decimal>,
+    /// "manual" (typed in) or "fill_ups" (worked out from the vehicle's fill-ups)
+    pub km_per_l_source: Option<&'static str>,
+    /// Rs per km for fuel; empty when fuel is left out or a number is missing.
+    pub per_km_rs: Option<Decimal>,
+}
+
+/// A trip with its running cost (km x rate).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct TripCost {
+    pub id: Uuid,
+    pub date: NaiveDate,
+    pub route: Option<String>,
+    pub odometer_start_km: i32,
+    pub odometer_end_km: i32,
+    pub km: i32,
+    pub cost_rs: Decimal,
+}
+
+/// ?from=&to= are optional: without them every trip is counted.
+#[derive(Debug, Serialize)]
+pub struct RunningCost {
+    pub vehicle_id: Uuid,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    pub settings: RunningCostSettings,
+    pub items: Vec<CostItemRate>,
+    /// Sum of cost / km of the items that are on.
+    pub items_per_km_rs: Decimal,
+    pub fuel: FuelRate,
+    /// What each km costs, rounded to 2 places; trips are multiplied by this.
+    pub rate_per_km_rs: Decimal,
+    pub trips: Vec<TripCost>,
+    pub total_km: i64,
+    pub total_cost_rs: Decimal,
+    /// Money to put aside for these km (the sheet's "Bank" column). Same as total_cost_rs for now.
+    pub set_aside_rs: Decimal,
+}
