@@ -19,6 +19,7 @@ what's due next, for one car or a whole fleet.
 - **Daily trips** with start and day-end odometer readings
 - **Services** with cost, place and the items they count for
 - **Km reminders** for oil, alignment, air and fuel filters, tune-up, brakes and tyres: OK, due soon or overdue
+- **Running cost per km:** list what the vehicle uses up (oil, tyres, insurance ...) with its price and how many km it lasts; each adds price / km to a cost per km, fuel can be counted too, and every trip and month shows its Km to Rs and the amount to set aside
 - **Dashboard and reports:** fuel bought, fuel value, distance, cost per km, km/L and service spend for any date range
 - **Fuel prices by date,** kept up to date by the super admin, with an optional daily check of Ceylon Petroleum's prices
 - **Super admin** view with counts across all accounts
@@ -45,9 +46,9 @@ thrifty-camel/
 │   ├── auth.rs            passwords, tokens, the "must be logged in" check
 │   ├── price_sync.rs      optional daily fuel price check
 │   ├── models.rs          data shapes and input checks
-│   └── routes/            vehicles, fuel, fuel prices, trips, services, reports, admin
+│   └── routes/            vehicles, fuel, fuel prices, trips, services, reports, running cost, admin
 ├── web/                   the Next.js app (see web/README.md)
-│   ├── src/app/           pages: dashboard, logs, reminders, reports, prices, vehicles, admin
+│   ├── src/app/           pages: dashboard, logs, reminders, reports, running cost, prices, vehicles, admin
 │   ├── src/components/    sidebar, top bar, dialogs
 │   └── src/proxy.ts       sends logged-out visitors to the log-in page
 └── PLAN.md                the original plan
@@ -130,6 +131,10 @@ Everything except `/health`, sign-up and log-in needs `Authorization: Bearer <to
 | PUT, DELETE | `/api/reminders/{id}` | Change or delete a reminder |
 | GET | `/api/vehicles/{id}/reports?from=&to=` | Totals for one vehicle |
 | GET | `/api/reports?from=&to=` | Totals for all your vehicles |
+| GET, POST | `/api/vehicles/{id}/cost-items` | Running-cost items (name, cost_rs, interval_km, enabled) |
+| PUT, DELETE | `/api/cost-items/{id}` | Change or delete a running-cost item |
+| GET, PUT | `/api/vehicles/{id}/running-cost/settings` | Count fuel or not, typed-in price per litre and km/L |
+| GET | `/api/vehicles/{id}/running-cost?from=&to=` | Cost per km, each trip's Km to Rs, total and set-aside amount |
 | GET | `/api/fuel-prices`, `/api/fuel-prices/current` | Price history, today's prices (`?date=` optional) |
 | POST, PUT, DELETE | `/api/fuel-prices`, `/api/fuel-prices/{id}` | Edit prices (super admin) |
 | GET | `/api/admin/stats` | Counts across all accounts (super admin) |

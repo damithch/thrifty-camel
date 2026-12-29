@@ -10,13 +10,14 @@ import { useApp } from "./app-context";
 import { EntryDialog } from "./entry-dialog";
 import { VehicleDialog } from "./vehicle-dialog";
 import { Logo, LogoMark } from "./logo";
-import { IconCamera, IconCar, IconChart, IconFuel, IconHome, IconLogs, IconMore, IconPlus, IconShield, IconWrench } from "./icons";
+import { IconCamera, IconCar, IconChart, IconCoins, IconFuel, IconHome, IconLogs, IconMore, IconPlus, IconShield, IconWrench } from "./icons";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: IconHome },
   { href: "/logs", label: "Logs", icon: IconLogs },
   { href: "/reminders", label: "Reminders", icon: IconWrench },
   { href: "/reports", label: "Reports", icon: IconChart },
+  { href: "/running-cost", label: "Running cost", icon: IconCoins },
   { href: "/photos", label: "Notebook photos", icon: IconCamera },
   { href: "/prices", label: "Fuel prices", icon: IconFuel },
   { href: "/vehicles", label: "Vehicles", icon: IconCar },

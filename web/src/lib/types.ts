@@ -124,3 +124,54 @@ export const TAG_LABELS: Record<string, string> = {
   ...Object.fromEntries(SERVICE_ITEMS.map((s) => [s.tag, s.label])),
   other: "Other repair",
 };
+
+export type CostItem = {
+  id: string;
+  vehicle_id: string;
+  name: string;
+  cost_rs: string;
+  interval_km: number;
+  enabled: boolean;
+  sort_order: number;
+};
+
+export type RunningCostSettings = { include_fuel: boolean; fuel_price_per_l: string | null; km_per_l: string | null };
+
+export type RunningCost = {
+  vehicle_id: string;
+  from: string | null;
+  to: string | null;
+  settings: RunningCostSettings;
+  items: { id: string; name: string; cost_rs: string; interval_km: number; enabled: boolean; per_km_rs: string }[];
+  items_per_km_rs: string;
+  fuel: {
+    included: boolean;
+    price_per_l: string | null;
+    price_source: "manual" | "table" | null;
+    price_since: string | null;
+    km_per_l: string | null;
+    km_per_l_source: "manual" | "fill_ups" | null;
+    per_km_rs: string | null;
+  };
+  rate_per_km_rs: string;
+  trips: { id: string; date: string; route: string | null; odometer_start_km: number; odometer_end_km: number; km: number; cost_rs: string }[];
+  total_km: number;
+  total_cost_rs: string;
+  set_aside_rs: string;
+};
+
+/** Usual running-cost items with a usual distance each. Costs start at 0 for the owner to fill in. */
+export const COMMON_COST_ITEMS: { name: string; every: number }[] = [
+  { name: "Engine oil", every: 5000 },
+  { name: "Oil filter", every: 5000 },
+  { name: "Service", every: 5000 },
+  { name: "Air filter", every: 10000 },
+  { name: "Brake pads", every: 20000 },
+  { name: "Tyres", every: 40000 },
+  { name: "Wheel alignment", every: 10000 },
+  { name: "Battery", every: 50000 },
+  { name: "Wiper blades", every: 20000 },
+  { name: "Shock absorbers", every: 60000 },
+  { name: "Insurance (km in a year)", every: 20000 },
+  { name: "Repairs", every: 10000 },
+];

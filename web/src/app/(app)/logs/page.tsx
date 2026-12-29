@@ -7,7 +7,7 @@ import { RowActions } from "@/components/row-actions";
 import { Empty, ErrorNote, Loading, PageHeader } from "@/components/ui";
 import { api, qs } from "@/lib/api";
 import { km, niceDate, one, PRESETS, rs, rs2 } from "@/lib/format";
-import { fuelLabel, TAG_LABELS, type FuelLog, type Service, type Trip } from "@/lib/types";
+import { fuelLabel, TAG_LABELS, type FuelLog, type RunningCost, type Service, type Trip } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 const TABS: { id: EntryTab; label: string }[] = [
@@ -37,6 +37,10 @@ function Logs() {
   const fuel = useApi<FuelLog[]>(tab === "fuel" ? `/vehicles/${id}/fuel${range}` : null, app.version);
   const trips = useApi<Trip[]>(tab === "trips" ? `/vehicles/${id}/trips${range}` : null, app.version);
   const svc = useApi<Service[]>(tab === "svc" ? `/vehicles/${id}/services${range}` : null, app.version);
+  // Running cost of each trip (km x the vehicle's cost per km), shown once cost items are set up.
+  const running = useApi<RunningCost>(tab === "trips" ? `/vehicles/${id}/running-cost${range}` : null, app.version);
+  const tripCost = new Map((running.data?.trips ?? []).map((t) => [t.id, t.cost_rs]));
+  const showCost = Number(running.data?.rate_per_km_rs ?? 0) > 0;
 
   async function remove(path: string) {
     setActionError(null);
@@ -115,7 +119,9 @@ function Logs() {
               <thead>
                 <tr>
                   <th scope="col">Date</th><th scope="col">Route</th><th scope="col" className="r">Start km</th>
-                  <th scope="col" className="r">Day-end km</th><th scope="col" className="r">Km that day</th><th scope="col"><span className="sr-only">Actions</span></th>
+                  <th scope="col" className="r">Day-end km</th><th scope="col" className="r">Km that day</th>
+                  {showCost && <th scope="col" className="r">Km to Rs</th>}
+                  <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -126,6 +132,7 @@ function Logs() {
                     <td className="r num">{km(t.odometer_start_km)}</td>
                     <td className="r num">{km(t.odometer_end_km)}</td>
                     <td className="r num font-semibold">{km(t.km)}</td>
+                    {showCost && <td className="r num">{rs2(tripCost.get(t.id) ?? null)}</td>}
                     <td><RowActions onEdit={() => app.openEntry("trips", { tab: "trips", item: t })} onDelete={() => remove(`/trips/${t.id}`)} /></td>
                   </tr>
                 ))}
@@ -160,6 +167,9 @@ function Logs() {
             </table>
           )}
         </div>
+      )}
+      {tab === "trips" && showCost && (trips.data?.length ?? 0) > 0 && (
+        <p className="px-4 py-3 text-xs text-faint">Km to Rs uses Rs {rs2(running.data!.rate_per_km_rs)} a km from Running cost.</p>
       )}
       {tab === "fuel" && (fuel.data?.length ?? 0) > 0 && (
         <p className="px-4 py-3 text-xs text-faint">* Price typed in for that fill. Others come from fuel prices by date.</p>
